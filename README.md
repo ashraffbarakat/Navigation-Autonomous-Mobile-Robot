@@ -1,6 +1,6 @@
 <div align="center">
 
-# EDGES — Autonomous ROS 2 Navigation
+# Autonomous ROS 2 Navigation
 
 **A differential-drive robot that localizes on a saved SLAM map, plans with Nav2, and drives a custom Gazebo maze — with a live Qt dashboard and a Turtlesim path replay.**
 
