@@ -1,0 +1,5 @@
+<library path="edges_goal_panel">
+  <class name="edges_bringup/GoalPanel" type="edges::GoalPanel" base_class_type="rviz_common::Panel">
+    <description>EDGES navigation instructions and Nav2 Goal relay.</description>
+  </class>
+</library>

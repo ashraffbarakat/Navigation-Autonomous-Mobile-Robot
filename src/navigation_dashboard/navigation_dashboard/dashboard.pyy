@@ -1,0 +1,230 @@
+import sys
+import time
+from collections import deque
+
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+
+from geometry_msgs.msg import Twist
+from nav_msgs.msg import Odometry
+
+import pyqtgraph as pg
+from PyQt5.QtCore import QTimer
+from PyQt5.QtWidgets import (
+    QApplication,
+    QLabel,
+    QMainWindow,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+class DashboardNode(Node):
+    def __init__(self):
+        super().__init__('navigation_dashboard')
+
+        self.declare_parameter('odom_topic', '/odom')
+        self.declare_parameter('cmd_vel_topic', '/cmd_vel')
+
+        odom_topic = self.get_parameter('odom_topic').value
+        cmd_topic = self.get_parameter('cmd_vel_topic').value
+
+        self.last_odom = None
+        self.last_odom_time = None
+        self.last_cmd = None
+        self.last_cmd_time = None
+
+        self.odom_sub = self.create_subscription(
+            Odometry,
+            odom_topic,
+            self.odom_callback,
+            qos_profile_sensor_data,
+        )
+
+        self.cmd_sub = self.create_subscription(
+            Twist,
+            cmd_topic,
+            self.cmd_callback,
+            10,
+        )
+
+        self.get_logger().info(
+            f'Listening to odometry: {odom_topic}, commands: {cmd_topic}'
+        )
+
+    def odom_callback(self, msg):
+        self.last_odom = msg
+        self.last_odom_time = time.monotonic()
+
+    def cmd_callback(self, msg):
+        self.last_cmd = msg
+        self.last_cmd_time = time.monotonic()
+
+
+class DashboardWindow(QMainWindow):
+    def __init__(self, node):
+        super().__init__()
+
+        self.node = node
+        self.start_time = time.monotonic()
+
+        self.times = deque(maxlen=300)
+        self.cmd_linear = deque(maxlen=300)
+        self.actual_linear = deque(maxlen=300)
+        self.cmd_angular = deque(maxlen=300)
+        self.actual_angular = deque(maxlen=300)
+
+        self.setWindowTitle('EDGES Navigation Dashboard')
+        self.resize(1000, 700)
+
+        self.connection_label = QLabel('Odometry: Waiting for data')
+        self.command_label = QLabel('Command velocity: Waiting for data')
+        self.position_label = QLabel('Position: --')
+        self.velocity_label = QLabel('Velocity: --')
+
+        self.linear_plot = pg.PlotWidget(
+            title='Linear Velocity: Commanded vs Measured'
+        )
+        self.linear_plot.setLabel('left', 'Velocity', units='m/s')
+        self.linear_plot.setLabel('bottom', 'Time', units='s')
+        self.linear_plot.addLegend()
+        self.linear_plot.showGrid(x=True, y=True, alpha=0.3)
+
+        self.linear_cmd_curve = self.linear_plot.plot(
+            pen=pg.mkPen('#38bdf8', width=2),
+            name='Commanded',
+        )
+        self.linear_actual_curve = self.linear_plot.plot(
+            pen=pg.mkPen('#22c55e', width=2),
+            name='Measured',
+        )
+
+        self.angular_plot = pg.PlotWidget(
+            title='Angular Velocity: Commanded vs Measured'
+        )
+        self.angular_plot.setLabel('left', 'Velocity', units='rad/s')
+        self.angular_plot.setLabel('bottom', 'Time', units='s')
+        self.angular_plot.addLegend()
+        self.angular_plot.showGrid(x=True, y=True, alpha=0.3)
+
+        self.angular_cmd_curve = self.angular_plot.plot(
+            pen=pg.mkPen('#38bdf8', width=2),
+            name='Commanded',
+        )
+        self.angular_actual_curve = self.angular_plot.plot(
+            pen=pg.mkPen('#22c55e', width=2),
+            name='Measured',
+        )
+
+        layout = QVBoxLayout()
+        layout.addWidget(self.connection_label)
+        layout.addWidget(self.command_label)
+        layout.addWidget(self.position_label)
+        layout.addWidget(self.velocity_label)
+        layout.addWidget(self.linear_plot)
+        layout.addWidget(self.angular_plot)
+
+        widget = QWidget()
+        widget.setLayout(layout)
+        self.setCentralWidget(widget)
+
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update_dashboard)
+        self.timer.start(100)
+
+    def update_dashboard(self):
+        # Process ROS callbacks without blocking the Qt event loop.
+        for _ in range(5):
+            rclpy.spin_once(self.node, timeout_sec=0.0)
+
+        now = time.monotonic()
+        elapsed = now - self.start_time
+
+        odom = self.node.last_odom
+        odom_time = self.node.last_odom_time
+        cmd = self.node.last_cmd
+        cmd_time = self.node.last_cmd_time
+
+        odom_fresh = (
+            odom is not None
+            and odom_time is not None
+            and now - odom_time <= 2.0
+        )
+
+        cmd_fresh = (
+            cmd is not None
+            and cmd_time is not None
+            and now - cmd_time <= 2.0
+        )
+
+        if odom_fresh:
+            p = odom.pose.pose.position
+            v = odom.twist.twist
+
+            self.connection_label.setText('Odometry: Connected')
+            self.position_label.setText(
+                f'Position (odom frame): x = {p.x:.2f} m, '
+                f'y = {p.y:.2f} m'
+            )
+            self.velocity_label.setText(
+                f'Linear: {v.linear.x:.2f} m/s   |   '
+                f'Angular: {v.angular.z:.2f} rad/s'
+            )
+
+            actual_linear = v.linear.x
+            actual_angular = v.angular.z
+        else:
+            self.connection_label.setText('Odometry: Waiting or stale')
+            actual_linear = float('nan')
+            actual_angular = float('nan')
+
+        if cmd_fresh:
+            self.command_label.setText('Command velocity: Connected')
+            cmd_linear = cmd.linear.x
+            cmd_angular = cmd.angular.z
+        else:
+            self.command_label.setText(
+                'Command velocity: Waiting or stale'
+            )
+            # Unknown is not necessarily zero.
+            cmd_linear = float('nan')
+            cmd_angular = float('nan')
+
+        self.times.append(elapsed)
+        self.cmd_linear.append(cmd_linear)
+        self.actual_linear.append(actual_linear)
+        self.cmd_angular.append(cmd_angular)
+        self.actual_angular.append(actual_angular)
+
+        self.linear_cmd_curve.setData(
+            list(self.times), list(self.cmd_linear)
+        )
+        self.linear_actual_curve.setData(
+            list(self.times), list(self.actual_linear)
+        )
+        self.angular_cmd_curve.setData(
+            list(self.times), list(self.cmd_angular)
+        )
+        self.angular_actual_curve.setData(
+            list(self.times), list(self.actual_angular)
+        )
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = DashboardNode()
+    app = QApplication(sys.argv)
+    window = DashboardWindow(node)
+    window.show()
+
+    try:
+        app.exec_()
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

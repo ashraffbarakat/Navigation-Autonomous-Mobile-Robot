@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>edges_bringup</name>
+  <version>0.0.0</version>
+  <description>Bringup package for autonomous obstacle avoidance robot</description>
+  <maintainer email="ashrafbarakat@todo.todo">ashrafbarakat</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>edges_description</exec_depend>
+  <exec_depend>obstacle_avoidance_controller</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+
+  <exec_depend>nav2_bringup</exec_depend>
+  <exec_depend>slam_toolbox</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>rviz_common</depend>
+  <depend>rviz_default_plugins</depend>
+  <depend>nav2_rviz_plugins</depend>
+  <depend>pluginlib</depend>
+  <build_depend>qtbase5-dev</build_depend>
+  <exec_depend>lifecycle_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>navigation_dashboard</exec_depend>
+  <exec_depend>path_recorder</exec_depend>
+  <exec_depend>turtlesim_replay</exec_depend>
+  <exec_depend>nav2_common</exec_depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+  <exec_depend>action_msgs</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+</package>
